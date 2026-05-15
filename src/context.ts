@@ -2,8 +2,8 @@ import {
   type ExtensionAPI,
   type SessionManager,
   DynamicBorder,
-} from "@mariozechner/pi-coding-agent";
-import { Container, Text, Spacer } from "@mariozechner/pi-tui";
+} from "@earendil-works/pi-coding-agent";
+import { Container, Text, Spacer } from "@earendil-works/pi-tui";
 import { formatTokens } from "./utils.js";
 
 export default function (pi: ExtensionAPI) {

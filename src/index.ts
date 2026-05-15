@@ -2,14 +2,14 @@ import {
     type ExtensionAPI,
     type SessionManager,
     type SessionEntry,
-} from "@mariozechner/pi-coding-agent";
+} from "@earendil-works/pi-coding-agent";
 import type {
     TextContent,
     ImageContent,
     ToolCall,
-} from "@mariozechner/pi-ai";
+} from "@earendil-works/pi-ai";
 import { Type, type Static } from "@sinclair/typebox";
-import { ExtensionCommandContext } from "@mariozechner/pi-coding-agent";
+import { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { formatTokens } from "./utils.js";
 
 // Define missing types locally as they are not exported from the main entry point
@@ -20,8 +20,12 @@ interface SessionTreeNode {
 }
 
 const InternalTools = ["context_tag", "context_log", "context_checkout"];
+const ACM_CUSTOM_TYPE = "pi-context-acm";
+const ACM_ENABLED_KEY = "acmEnabled";
+const CHECKOUT_PARAMS_KEY = "checkoutParams";
 let CommandCtx: ExtensionCommandContext | null = null;
 let CheckoutParams: any = null;
+let isAcmEnabled = false; // Persisted flag: ACM was enabled in this session
 
 const isInternal = (name: string) => InternalTools.includes(name);
 
@@ -60,10 +64,36 @@ const ContextTagParams = Type.Object({
 });
 
 export default function (pi: ExtensionAPI) {
+    // Restore ACM state on session start (reads from session file via ExtensionContext)
+    pi.on("session_start", async (event, ctx) => {
+        const sm = ctx.sessionManager;
+        const branch = sm.getBranch();
+        for (const entry of branch) {
+            if (entry.type === "custom_message" && (entry as any).customType === ACM_CUSTOM_TYPE) {
+                const data = (entry as any).data || {};
+                if (data[ACM_ENABLED_KEY]) {
+                    isAcmEnabled = true;
+                    ctx.ui.notify("ACM was enabled in previous session. Run /acm to restore full functionality.", "info");
+                }
+                if (data[CHECKOUT_PARAMS_KEY]) {
+                    CheckoutParams = data[CHECKOUT_PARAMS_KEY];
+                }
+            }
+        }
+    });
+
+    // Helper to persist ACM state
+    const persistAcmState = (data: Record<string, any>) => {
+        pi.appendEntry(ACM_CUSTOM_TYPE, data);
+    };
+
     pi.registerCommand("acm", {
         description: "Enable agentic context management for the current session",
         handler: async (args, ctx) => {
             CommandCtx = ctx;
+            isAcmEnabled = true;
+            // Persist ACM enabled state
+            persistAcmState({ [ACM_ENABLED_KEY]: true });
             ctx.ui.notify("Agentic Context Management enabled.", "info");
             pi.sendMessage({
                 customType: "pi-context",
@@ -77,6 +107,12 @@ export default function (pi: ExtensionAPI) {
             }
         }
     });
+
+    // Helper: detect no-session mode at tool execution time
+    const isNoSessionMode = (ctx: any): boolean => {
+        const sm = ctx.sessionManager as any;
+        return !sm.sessionFile || sm.sessionFile === "";
+    };
 
     // Helper: Check if a tag name already exists in the tree
     const findTagInTree = (sm: SessionManager, nodes: SessionTreeNode[], tagName: string): string | null => {
@@ -94,6 +130,15 @@ export default function (pi: ExtensionAPI) {
         description: "Creates a 'Save Point' (Bookmark) in the history. Use this before trying risky changes or when a feature is stable. 'Untagged progress is risky'.",
         parameters: ContextTagParams,
         async execute(_id, params: Static<typeof ContextTagParams>, _signal, _onUpdate, ctx) {
+            if (isNoSessionMode(ctx)) {
+                return {
+                    content: [{
+                        type: "text",
+                        text: "context_tag unavailable: Running in no-session (ephemeral) mode. Tags won't persist."
+                    }],
+                    details: {}
+                };
+            }
             const sm = ctx.sessionManager as SessionManager;
 
             // Deduplication check: ensure tag name is unique
@@ -156,6 +201,15 @@ export default function (pi: ExtensionAPI) {
         description: "Show the entire history structure (status, message, tags, milestones). Analogous to 'git log --graph --oneline --decorate'",
         parameters: ContextLogParams,
         async execute(_id, params: Static<typeof ContextLogParams>, _signal, _onUpdate, ctx) {
+            if (isNoSessionMode(ctx)) {
+                return {
+                    content: [{
+                        type: "text",
+                        text: "context_log unavailable: Running in no-session (ephemeral) mode. History won't persist."
+                    }],
+                    details: {}
+                };
+            }
             const sm = ctx.sessionManager as SessionManager;
             const branch = sm.getBranch();
             const currentLeafId = sm.getLeafId();
@@ -367,6 +421,15 @@ export default function (pi: ExtensionAPI) {
         description: "Navigate to ANY point in the conversation history. This checkout only resets *conversation history*, NOT disk files. ALWAYS provide a detailed 'message' to bridge context.",
         parameters: ContextCheckoutParams,
         async execute(_id, params: Static<typeof ContextCheckoutParams>, _signal, _onUpdate, ctx) {
+            if (isNoSessionMode(ctx)) {
+                return {
+                    content: [{
+                        type: "text",
+                        text: "context_checkout unavailable: Running in no-session (ephemeral) mode. Checkouts won't persist."
+                    }],
+                    details: {}
+                };
+            }
             if (!CommandCtx) {
                 ctx.ui.setEditorText(`/acm ${ctx.ui.getEditorText() || "continue"}`)
                 return {
@@ -398,6 +461,8 @@ export default function (pi: ExtensionAPI) {
             CheckoutParams.nid = nid;
             CheckoutParams.tid = tid;
             CheckoutParams.enrichedMessage = enrichedMessage;
+            // Persist checkout state
+            persistAcmState({ [ACM_ENABLED_KEY]: true, [CHECKOUT_PARAMS_KEY]: CheckoutParams });
 
             return { content: [{ type: "text", text: "checkout start" }], details: {} };
         },

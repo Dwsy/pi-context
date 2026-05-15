@@ -25,7 +25,7 @@
   "devDependencies": {
     "@sinclair/typebox": "^0.34.13",
     "typescript": "^5.7.2",
-    "@mariozechner/pi-coding-agent": "latest"
+    "@earendil-works/pi-coding-agent": "latest"
   },
   "pi": {
     "extensions": [

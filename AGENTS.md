@@ -4,7 +4,7 @@
 
 ## OVERVIEW
 Project: **pi-context**
-Stack: Node.js, TypeScript (ES2022 / Node16), `@mariozechner/pi-coding-agent` API, `@sinclair/typebox`.
+Stack: Node.js, TypeScript (ES2022 / Node16), `@earendil-works/pi-coding-agent` API, `@sinclair/typebox`.
 
 Description: A Git-like context management extension for the `pi` coding agent. It allows AI agents to proactively structure, monitor, and compress their context (history) using tools modeled after Git (`tag`, `log`, `checkout`).
 
