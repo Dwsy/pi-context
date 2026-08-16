@@ -1,16 +1,11 @@
 ---
 name: context-management
-description: Strategies for efficient context management using context_log, context_tag, and context_checkout. Learn when to tag, how to visualize the graph, and safe ways to squash history. Use for complex refactoring, debugging, and long conversations.
+description: Manage conversation history with context_log, context_tag, and context_checkout when the user requests it or an enabled context-management workflow needs it.
 ---
 
 # Context Management
 
-**CRITICAL: THIS SKILL MANAGES YOUR MEMORY. WITHOUT IT, YOU WILL FORGET.**
-
-Your context window is limited. As conversations grow, "pollution" (noise, failed attempts) degrades your reasoning.
-
-**YOU MUST PROACTIVELY MANAGE YOUR HISTORY.**
-Do not wait for the user to tell you.
+This skill changes conversation-history metadata and can replace the active conversation branch. Use it deliberately, not as a startup ritual.
 
 ## The Core Philosophy: Build, Perceive, Navigate
 
@@ -33,29 +28,21 @@ Manage your context window like a Git repository. You are the maintainer.
     *   **Squash:** Convert a messy "feature branch" (thinking process) into a single "merge commit" (summary).
     *   **Jump:** Move between tasks or retry paths without carrying baggage.
 
-## Quick Start: The Loop
+## Quick Start
 
-Follow this cycle for every major task:
+Use the smallest action that matches the request:
 
-1.  **CHECK:** Verify state.
-    `context_log`
-2.  **START:** Tag the beginning with a semantic name.
-    `context_tag({ name: "<task-slug>-start" })`  // e.g., `auth-login-start`
-3.  **WORK:** Execute steps.
-4.  **MILESTONE:** Tag intermediate stable states.
-    `context_tag({ name: "<task-slug>-plan" })`  // e.g., `auth-login-plan`
-5.  **SQUASH (Autonomous):** If history becomes noisy or low-density, **Squash with Backup**.
-    *   *Action:* `context_checkout({ target: "<task-slug>-start", message: "...", backupTag: "<task-slug>-raw-history" })`
-    *   *Action (Optional):* `context_tag({ name: "<task-slug>-done" })`
-    *   *Safety:* If you need the details later, checkout the backup tag.
+1. **Inspect:** `context_log` is read-only; use it when history state or a checkout target is unclear.
+2. **Bookmark:** `context_tag` changes session metadata; use it when the user requests a save point or an enabled workflow requires one.
+3. **Navigate / squash:** `context_checkout` replaces active conversation history. Use it only when explicitly requested or already authorized by the active context-management workflow, with a precise target, carryover message, and backup tag when appropriate.
 
 ## Tool Reference
 
 | Tool | Analog | Purpose | When to Use |
 | :--- | :--- | :--- | :--- |
-| `context_tag` | `git tag` | Bookmark a stable state. | Before risky changes. Before starting a new task. |
+| `context_tag` | `git tag` | Bookmark a stable state. | On request or at an authorized workflow checkpoint. |
 | `context_log` | `git log` | See where you are. | When you feel lost. To find IDs for checkout. |
-| `context_checkout`| `git reset --soft` | **Time Travel / Squash.** | To undo mistakes. To compress history. |
+| `context_checkout`| `git reset --soft` | **Time Travel / Squash.** | Only for an explicitly authorized history change. |
 
 ## Critical Rules
 
@@ -99,17 +86,16 @@ Think of your conversation as a "Feature Branch" full of messy thoughts.
 1.  **Task Done:** Convert the messy process into one clean summary.
 2.  **Low Density:** You read 2000 lines but only found 1 error.
 
-**Safety:** Squashing is **LOSSLESS**.
-By using `backupTag`, you save the "Messy Branch" forever. You can always checkout the backup tag if the summary isn't enough.
+**Safety:** Squashing is recoverable only when the target and backup tag are valid and the carryover summary preserves the needed state. It is still a significant history mutation.
 *   **Main Trunk:** Jump back to the summary.
 *   **Backup Tag:** Jump back to the raw details.
 
 ### Fail Fast, Revert Faster
 If you fail 3 times:
 1.  **STOP.** Don't try a 4th time.
-2.  `context_checkout` back to the last safe tag.
-3.  Summarize the failure in the checkout message ("Tried X, failed because Y").
-4.  Try a new approach from the clean state.
+2.  Inspect state and summarize what failed.
+3.  If a history reset is authorized, `context_checkout` to the last safe tag with the failure evidence and next approach in the carryover message.
+4.  Otherwise keep the current history and ask for direction only when needed.
 
 ### After Checkout: Execute Next Step
 
@@ -122,12 +108,10 @@ When `context_checkout` completes and injects a summary, you are in a **new cont
 
 | Situation | Action | Reason |
 | :--- | :--- | :--- |
-| **Starting Task** | `context_tag({ name: "<task-slug>-start" })` | Create a rollback point. |
-| **Research / Logs** | `context_checkout` (Squash) | **Process is Noise.** Read 2000 lines -> Keep result. |
-| **Messy Debugging** | **Squash w/ Backup** | **Cleanup.** The error logs are noise once fixed. |
-| **Task Done (Candidate)**| **Squash w/ Backup** | **Assume Success.** Summary is usually enough. Backup exists if not. |
-| **Goal Shift** | `context_checkout` (Squash) | Old context is irrelevant. |
-| **Drift (some steps w/o tag)** | **Tag (Milestone)** | Maintain the skeleton. Don't fly blind. |
+| **Need current history map** | `context_log` | Read-only inspection. |
+| **Requested save point** | `context_tag({ name: "<task-slug>-start" })` | Create a named checkpoint. |
+| **Authorized noisy-history cleanup** | `context_checkout` with backup | Preserve a concise carryover while retaining recovery path. |
+| **Goal shift** | Keep current history by default | Checkout only if the user requests history cleanup. |
 
 ## The "Context Health" Check
 
@@ -185,7 +169,7 @@ context_tag({ name: "timeout-analysis-start" });
 
 // ... (Read 5 log files, search 3 docs, find DB connection pool exhaustion) ...
 
-// 2. Squash IMMEDIATELY. Do not wait for user.
+// 2. If the user requested context cleanup or the active workflow authorizes it, squash with a backup.
 context_checkout({
   target: "timeout-analysis-start",
   message: "Found DB connection pool exhaustion as root cause (pool size: 10, peak load: 1000 req/s). Recommended fix: increase to 50. **Reason**: Context cleanup after research. **Important Changes**: None (read-only). **Next Step**: Report findings to user and await approval to implement fix.",

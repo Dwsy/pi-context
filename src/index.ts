@@ -127,7 +127,7 @@ export default function (pi: ExtensionAPI) {
     pi.registerTool({
         name: "context_tag",
         label: "Context Tag",
-        description: "Creates a 'Save Point' (Bookmark) in the history. Use this before trying risky changes or when a feature is stable. 'Untagged progress is risky'.",
+        description: "Create a named save point in conversation history when the user requests one or when an active context-management workflow explicitly requires a checkpoint. This changes session metadata, not disk files.",
         parameters: ContextTagParams,
         async execute(_id, params: Static<typeof ContextTagParams>, _signal, _onUpdate, ctx) {
             if (isNoSessionMode(ctx)) {
@@ -198,7 +198,7 @@ export default function (pi: ExtensionAPI) {
     pi.registerTool({
         name: "context_log",
         label: "Context Log",
-        description: "Show the entire history structure (status, message, tags, milestones). Analogous to 'git log --graph --oneline --decorate'",
+        description: "Read the conversation-history graph, status, tags, and milestones. Use to inspect context state or resolve a checkout target; it does not change history.",
         parameters: ContextLogParams,
         async execute(_id, params: Static<typeof ContextLogParams>, _signal, _onUpdate, ctx) {
             if (isNoSessionMode(ctx)) {
@@ -418,7 +418,7 @@ export default function (pi: ExtensionAPI) {
     pi.registerTool({
         name: "context_checkout",
         label: "Context Checkout",
-        description: "Navigate to ANY point in the conversation history. This checkout only resets *conversation history*, NOT disk files. ALWAYS provide a detailed 'message' to bridge context.",
+        description: "Navigate to a specified point in conversation history when explicitly requested or required by an active context-management workflow. It resets conversation history, not disk files; provide a concise carryover message containing the state needed after checkout.",
         parameters: ContextCheckoutParams,
         async execute(_id, params: Static<typeof ContextCheckoutParams>, _signal, _onUpdate, ctx) {
             if (isNoSessionMode(ctx)) {
